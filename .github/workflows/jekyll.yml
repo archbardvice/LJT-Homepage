@@ -50,23 +50,48 @@ jobs:
         uses: actions/upload-pages-artifact@v5.0.0
       - name: Deploy built site to gh-pages branch
         if: success()
-        continue-on-error: true
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./_site
           publish_branch: gh-pages
           force_orphan: true
+      - name: Ensure GitHub Pages serves the gh-pages branch
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          API_URL="https://api.github.com/repos/${GITHUB_REPOSITORY}/pages"
+          PAYLOAD='{"build_type":"legacy","source":{"branch":"gh-pages","path":"/"}}'
 
-  deploy:
-    if: ${{ needs.build.result == 'success' }}
-    continue-on-error: true
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
+          echo "Creating Pages site if it is not already enabled..."
+          curl -sS -X POST \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "${API_URL}" \
+            -d "${PAYLOAD}" || true
+
+          for attempt in 1 2 3 4 5; do
+            echo "Updating Pages source (attempt ${attempt}/5)..."
+            HTTP_CODE="$(curl -sS -o /tmp/pages-update.json -w '%{http_code}' -X PUT \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "${API_URL}" \
+              -d "${PAYLOAD}")"
+            cat /tmp/pages-update.json
+            echo
+            if [ "${HTTP_CODE}" = "200" ] || [ "${HTTP_CODE}" = "204" ]; then
+              break
+            fi
+            sleep 3
+          done
+
+          echo "Current Pages configuration:"
+          curl -sS \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "${API_URL}" || true
