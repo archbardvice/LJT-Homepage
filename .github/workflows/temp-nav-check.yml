@@ -1,0 +1,32 @@
+name: Temporary Nav Check
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.1'
+          bundler-cache: true
+      - name: Build
+        run: bundle exec jekyll build --baseurl /LJT-Homepage
+        env:
+          JEKYLL_ENV: production
+      - name: Check nav and content
+        run: |
+          echo "NAV_HOME:"
+          grep -oE 'href="[^"]*publications[^"]*"' _site/index.html | sort -u
+          echo "NAV_PUBS:"
+          grep -oE 'href="[^"]*publications[^"]*"' _site/publications/index.html | sort -u | head -3
+          echo "TITLES_ON_PUBS_PAGE:"
+          for t in SynLogic Perception-Bottleneck Universal-Truthfulness In-Context-Sharpness C-Eval Composing-Parameter-Efficient; do
+            grep -q "$t" _site/publications/index.html && echo "OK $t" || echo "MISS $t"
+          done
+          echo "PLACEHOLDER_ON_HOME:"
+          grep -c "Your Name" _site/index.html || true
+          grep -c "Red Brick" _site/index.html || true
+          echo "SIDEBAR:"
+          grep -oE 'href="https://github.com/Vicent0205"' _site/index.html | head -1
+          grep -oE 'href="mailto:jliugi@connect.ust.hk"' _site/index.html | head -1
